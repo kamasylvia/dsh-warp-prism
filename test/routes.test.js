@@ -37,7 +37,7 @@ function fakeState(dir) {
     ctx: {},
     logger,
     stateDir: dir,
-    config: { mode: 'relay', enabled: ['omp'] },
+    config: { enabled: ['omp'] },
     workers: new Map([['omp', {
       id: 'omp', displayName: 'OMP', command: 'omp', source: 'builtin',
       spawnArgs: ['-p', '--mode', 'json'], resumeArgs: ['-p', '--mode', 'json', '--resume', '{session}'],
@@ -169,7 +169,6 @@ describe('路由全链路', () => {
     assert.equal(resp.status, 200);
     const payload = JSON.parse(await resp.text());
     assert.equal(payload.ok, true);
-    assert.equal(payload.mode, 'relay');
     assert.equal(payload.probes[0].id, 'omp');
   });
 
@@ -181,20 +180,19 @@ describe('路由全链路', () => {
     const put = captured.find((r) => r.path === '/api/warp-prism/config');
 
     // 无管理头 → 403
-    const r403 = await put.fetch(jsonRequest('PUT', { mode: 'orchestrator' }));
+    const r403 = await put.fetch(jsonRequest('PUT', { khalaRelay: 'severed' }));
     assert.equal(r403.status, 403);
 
-    // 非法 mode → 400 且不写盘
-    const r400 = await put.fetch(jsonRequest('PUT', { mode: 'bogus' }, { 'x-dsh-warp-prism-action': '1', 'content-type': 'application/json' }));
+    // 非法 khalaRelay → 400 且不写盘
+    const r400 = await put.fetch(jsonRequest('PUT', { khalaRelay: 'bogus' }, { 'x-dsh-warp-prism-action': '1', 'content-type': 'application/json' }));
     assert.equal(r400.status, 400);
-    assert.equal(state.config.mode, 'relay');
+    assert.equal(state.config.khalaRelay, undefined);
 
     // 合法 → 200 + state 更新 + config.yml 落盘
-    const r200 = await put.fetch(jsonRequest('PUT', { mode: 'orchestrator', orchestratorStyle: 'cooperative' }, { 'x-dsh-warp-prism-action': '1', 'content-type': 'application/json' }));
+    const r200 = await put.fetch(jsonRequest('PUT', { khalaRelay: 'severed' }, { 'x-dsh-warp-prism-action': '1', 'content-type': 'application/json' }));
     assert.equal(r200.status, 200);
-    assert.equal(state.config.mode, 'orchestrator');
-    assert.equal(state.config.orchestratorStyle, 'cooperative');
-    assert.match(readFileSync(join(dir, 'config.yml'), 'utf8'), /mode: orchestrator/);
+    assert.equal(state.config.khalaRelay, 'severed');
+    assert.match(readFileSync(join(dir, 'config.yml'), 'utf8'), /khalaRelay: severed/);
   });
 
   it('PUT config 代理+模型：合法写盘非法 400', async () => {
@@ -506,7 +504,7 @@ describe('绿点语义', () => {
   function snapState(dir, probes, health) {
     if (health) writeFileSync(join(dir, 'health.json'), JSON.stringify(health));
     return {
-      config: { mode: 'relay', enabled: ['omp'] },
+      config: { enabled: ['omp'] },
       workers: new Map([['omp', { id: 'omp', displayName: 'OMP', command: 'omp', source: 'builtin' }]]),
       probes, loadErrors: [],
       stateDir: dir,
@@ -515,7 +513,7 @@ describe('绿点语义', () => {
   it('快照必带设置页全部字段（缺一个前端就白屏：Cannot read properties of undefined）', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orch-h-'));
     const snap = snapshot(snapState(dir, { omp: { ok: true, version: 'omp/19.4.0' } }));
-    for (const k of ['mode', 'orchestratorStyle', 'enabled', 'defaultProbe', 'review', 'proxyUrl', 'proxyWorkers', 'probes', 'loadErrors', 'sessions']) {
+    for (const k of ['enabled', 'khalaRelay', 'defaultProbe', 'proxyUrl', 'proxyWorkers', 'probes', 'loadErrors', 'sessions']) {
       assert.ok(snap[k] !== undefined, `快照缺字段: ${k}`);
     }
     assert.ok(Array.isArray(snap.enabled), 'enabled 必须是数组（前端直接 .slice）');
@@ -548,5 +546,41 @@ describe('探机工作目录解析', () => {
     assert.equal(workspaceCwdOf({ cwd: '/direct', session: { cwd: '/w/proj' } }), '/direct');
     assert.equal(workspaceCwdOf({ session: {} }), undefined);
     assert.equal(workspaceCwdOf(undefined), undefined);
+  });
+});
+
+describe('工具可选探机只认 enabled（约束要硬）', () => {
+  it('agents.d 里存在但未启用的探机不出现在可选列表', async () => {
+    const { listWorkerChoices } = await import('../lib/index.js');
+    // enabled 只有 omp；kilo 即使有 YAML 也不该被模型看见（看见就能选，选了才被拒）。
+    assert.deepEqual(listWorkerChoices({ enabled: ['omp'] }), ['omp']);
+    assert.deepEqual(listWorkerChoices({ enabled: ['pi', 'omp', 'pi'] }), ['pi', 'omp']);
+    assert.deepEqual(listWorkerChoices({}), []);
+  });
+});
+
+describe('一 CLI 一条目', () => {
+  it('同一 command 再加 → 400（不同 CLI 仍可加）', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orch-r-'));
+    const captured = [];
+    const state = fakeState(dir);
+    installRoutesDual({ connection: fakeConnection(captured) }, state, logger, dir);
+    const add = captured.find((r) => r.path === '/api/warp-prism/probes');
+    const head = { 'x-dsh-warp-prism-action': '1', 'content-type': 'application/json' };
+    const dup = await add.fetch(jsonRequest('POST', { def: { id: 'omp2', command: 'omp' } }, head));
+    assert.equal(dup.status, 400);
+    assert.match(JSON.parse(await dup.text()).error, /已添加过/);
+  });
+
+  it('scan 候选剔除已添加的 command', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orch-r-'));
+    const captured = [];
+    const state = fakeState(dir);
+    state.workers.set('kilo', { id: 'kilo', displayName: 'Kilo', command: 'kilo', source: 'agents.d' });
+    installRoutesDual({ connection: fakeConnection(captured) }, state, logger, dir);
+    const scan = captured.find((r) => r.path === '/api/warp-prism/scan');
+    const payload = JSON.parse(await (await scan.fetch(jsonRequest('GET'))).text());
+    assert.ok(!payload.available.some((c) => c.command === 'omp' || c.command === 'kilo'),
+      '已添加的 CLI 不应出现在候选里');
   });
 });

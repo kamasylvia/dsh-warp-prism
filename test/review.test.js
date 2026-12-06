@@ -83,7 +83,7 @@ describe('advanceReview', () => {
 });
 
 describe('gateDecision', () => {
-  const base = { mode: 'orchestrator', sessionReview: true, delegates: 1, approved: false, steers: 0, maxRounds: 5, usableLanes: 4, minValidLanes: 4 };
+  const base = { mode: 'phasing', sessionReview: true, delegates: 1, approved: false, steers: 0, maxRounds: 5, usableLanes: 4, minValidLanes: 4 };
   it('派过探机且未闭环 → steer', () => {
     assert.equal(gateDecision(base).action, 'steer');
   });
@@ -96,5 +96,16 @@ describe('gateDecision', () => {
   it('lane 不足或 steer 达上限 → 放行', () => {
     assert.deepEqual(gateDecision({ ...base, usableLanes: 1 }), { action: 'allow', reason: 'lanes' });
     assert.deepEqual(gateDecision({ ...base, steers: 5 }), { action: 'allow', reason: 'max-rounds' });
+  });
+});
+
+describe('reviewEffective', () => {
+  it('会话覆盖优先，缺省跟随设置项', async () => {
+    const { reviewEffective } = await import('../lib/review.js');
+    assert.equal(reviewEffective({ enabled: false }, null), false);
+    assert.equal(reviewEffective({ enabled: true }, null), true);
+    assert.equal(reviewEffective({ enabled: false }, true), true, '会话显式开 → 开');
+    assert.equal(reviewEffective({ enabled: true }, false), false, '会话显式关 → 关');
+    assert.equal(reviewEffective(undefined, null), false);
   });
 });

@@ -27,32 +27,33 @@ function freshDir() {
 describe('writeConfig/readConfig', () => {
   it('往返一致', () => {
     const dir = freshDir();
-    writeConfig(dir, { mode: 'orchestrator', orchestratorStyle: 'cooperative', khalaRelay: 'severed', enabled: ['omp', 'pi'], defaultProbe: 'pi', order: ['pi', 'omp'], review: { enabled: true, cleanStreakClose: 4, minVotes: 1, minValidLanes: 3, maxRounds: 6, staleRounds: 2 } });
+    writeConfig(dir, { mode: 'phasing', khalaRelay: 'severed', enabled: ['omp', 'pi'], defaultProbe: 'pi', order: ['pi', 'omp'] });
     const back = readConfig(dir);
-    assert.equal(back.mode, 'orchestrator');
-    assert.equal(back.orchestratorStyle, 'cooperative');
+    assert.equal(back.mode, 'phasing');
     assert.equal(back.khalaRelay, 'severed');
     assert.deepEqual(back.enabled, ['omp', 'pi']);
     assert.equal(back.defaultProbe, 'pi');
     assert.deepEqual(back.order, ['pi', 'omp']);
-    assert.deepEqual(back.review, { enabled: true, cleanStreakClose: 4, minVotes: 1, minValidLanes: 3, maxRounds: 6, staleRounds: 2 });
   });
 
-  it('缺省文件回默认（折跃/斩断/pi+omp）', () => {
+  it('缺省文件回默认（折跃卡拉保留 / pi+omp）', () => {
     const back = readConfig(freshDir());
-    assert.equal(back.mode, 'relay');
-    assert.equal(back.orchestratorStyle, 'independent');
+    assert.equal(back.mode, 'transport');
     assert.equal(back.khalaRelay, 'joined');
     assert.deepEqual(back.enabled, ['pi', 'omp']);
     assert.deepEqual(back.order, ['pi', 'omp']);
-    assert.deepEqual(back.review, { enabled: false, cleanStreakClose: 3, minVotes: 2, minValidLanes: 4, maxRounds: 5, staleRounds: 3 });
+    assert.equal(back.orchestratorStyle, undefined, '塔台卡拉已移除');
+    assert.equal(back.review.enabled, false, '多路复审默认关');
   });
 
-  it('非法 mode 报错', () => {
+  it('老 mode 值自动迁移（relay → transport / orchestrator 与 tower → phasing），非法值报错', () => {
     const dir = freshDir();
-    writeConfig(dir, { mode: 'relay', enabled: ['omp'] });
     const { writeFileSync } = process.getBuiltinModule('node:fs');
-    writeFileSync(join(dir, 'config.yml'), 'mode: bogus\n');
+    writeFileSync(join(dir, 'config.yml'), 'mode: relay\nenabled:\n  - "omp"\n');
+    assert.equal(readConfig(dir).mode, 'transport');
+    writeFileSync(join(dir, 'config.yml'), 'mode: orchestrator\nenabled:\n  - "omp"\n');
+    assert.equal(readConfig(dir).mode, 'phasing');
+    writeFileSync(join(dir, 'config.yml'), 'mode: bogus\nenabled:\n  - "omp"\n');
     assert.throws(() => readConfig(dir), /mode 非法/);
   });
 });
@@ -165,5 +166,33 @@ describe('探机递话队列（steer.json）', () => {
     const dir = freshDir();
     const file = write(dir, ['裸文案一行', JSON.stringify({ message: '   ' }), JSON.stringify({ message: '留我' })]);
     assert.deepEqual(drainSteerQueue(file), ['裸文案一行', '留我']);
+  });
+});
+
+describe('探机共享进度（卡拉·保留 / 相位）', () => {
+  it('追加按会话键累积、只列其它探机、带前言', async () => {
+    const { appendProgress, progressPreamble, readProgress } = await import('../lib/store.js');
+    const dir = freshDir();
+    const key = 'session:s1';
+    assert.equal(progressPreamble(dir, key, 'pi'), '', '没有进度 → 空串');
+    appendProgress(dir, key, { probe: 'omp', text: '已改好 config.yml' });
+    appendProgress(dir, key, { probe: 'pi', text: '已跑完测试' });
+    const list = readProgress(dir)[key];
+    assert.equal(list.length, 2);
+    const pre = progressPreamble(dir, key, 'pi');
+    assert.match(pre, /卡拉·保留/);
+    assert.match(pre, /omp: 已改好 config\.yml/);
+    assert.doesNotMatch(pre, /pi: 已跑完测试/, '自己的旧进度不重复喂给自己');
+    assert.equal(progressPreamble(dir, key, 'omp').includes('已改好 config.yml'), false);
+  });
+
+  it('超长文本截断、条目数有上限', async () => {
+    const { appendProgress, readProgress } = await import('../lib/store.js');
+    const dir = freshDir();
+    for (let i = 0; i < 15; i += 1) appendProgress(dir, 'session:s2', { probe: 'omp', text: 'x'.repeat(1000) + i });
+    const list = readProgress(dir)['session:s2'];
+    assert.equal(list.length, 12, '最多留 12 条');
+    assert.equal(list[0].text.length, 400, '单条截断 400 字');
+    assert.equal(list[11].text.length, 400);
   });
 });

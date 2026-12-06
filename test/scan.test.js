@@ -38,17 +38,14 @@ describe('scanCliAgents', () => {
     assert.ok(!filtered.available.some((c) => c.id === first));
   });
 
-  it('usedIds 生成不撞车的 suggestedId（同一 CLI 可重复添加）', async () => {
+  it('一 CLI 一条目：usedCommands 把已添加的 CLI 从候选里去掉', async () => {
     const all = await scanCliAgents();
     if (all.available.length === 0) return;
-    const first = all.available[0].id;
-    // 未占用 → suggestedId 等于 base
-    assert.equal(all.available[0].suggestedId, first);
-    // 已占用 → 后缀递增，且 CLI 本身仍留在候选里（重复添加的前提）
-    const again = await scanCliAgents({ usedIds: [first] });
-    const same = again.available.find((c) => c.id === first);
-    assert.ok(same, '已占用的 CLI 不应从候选中消失');
-    assert.equal(same.suggestedId, `${first}-2`);
+    const first = all.available[0];
+    assert.equal(first.suggestedId, first.id, '未占用 → suggestedId 等于 base');
+    // 已添加过的 CLI（按 command）不再出现，避免同一 CLI 加出第二条。
+    const again = await scanCliAgents({ usedCommands: [first.command] });
+    assert.ok(!again.available.some((c) => c.command === first.command), '已添加的 CLI 必须从候选消失');
   });
 });
 

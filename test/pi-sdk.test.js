@@ -48,3 +48,15 @@ describe('findSessionFile', () => {
     assert.equal(findSessionFile(join(dir, 'missing'), 'x'), null);
   });
 });
+
+describe('planToggleNeeded', () => {
+  it('默认全功能；只有显式 plan 才进只读计划', async () => {
+    const { planToggleNeeded } = await import('../lib/pi-sdk.js');
+    const planTools = ['read', 'bash', 'find', 'grep', 'ls'];
+    const fullTools = ['read', 'bash', 'edit', 'write'];
+    assert.equal(planToggleNeeded(fullTools, false), null, '默认全功能 → 不动');
+    assert.equal(planToggleNeeded(planTools, false), 'exit', '残留在计划模式且未声明 → 退出');
+    assert.equal(planToggleNeeded(fullTools, true), 'enter', '显式要方案 → 进只读计划');
+    assert.equal(planToggleNeeded(planTools, true), null, '已在计划模式 → 不动');
+  });
+});

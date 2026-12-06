@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0
+
+- BREAKING 模式重定义：`mode` 改为 **transport（运输，默认）** / **phasing（相位）**，删掉 `orchestratorStyle`（塔台卡拉）。
+  - 运输：DSH 只做折跃门，工具 restrict 到只剩 `warp_probe` + `ask_user_question`（与旧 relay 相同）。
+  - 相位：不限制工具，但只有「只能用 DSH 干的活」才由 DSH 出手；其余一律交给探机（探机是带完整上下文的完整 agent，不是子代理）。
+  - 老 `config.yml` 的 `relay` → `transport`、`orchestrator`（旧塔台）/ `tower`（上一版误用名）→ `phasing` 自动迁移；设置页切模式即时生效，已开会话下一轮即换。
+- BREAKING 一 CLI 一条目：同一 CLI 只能添加一次（重复添加 400，扫描候选自动剔除已添加的 CLI），移除「同一 CLI 可加多个 / omp-2」行为。
+- 卡拉按模式分义：运输=同生共死/各过各的（中止语义，原样）；相位=**探机互通进度**/各干各的——相位·保留时每次派发带上同会话其它探机的进展摘要（`progress.json`，12 条 × 400 字），`warp_probe` 与 subagent provider 两条派发路径都生效；相位下不再显示「pi 恒等同保留」提示。
+- `warp_probe` 新增 `plan`（缺省 false）：pi 默认全功能；用户明确要「先出方案/计划」时进只读计划模式（`/plan` 切换，依赖 plan-mode 扩展），批准后正常派发即退出执行。
+- 计划意图改为**插件确定性判定**，不依赖 DSH（运输模式常用最低配模型）：`agent/pre-step` 读用户原文，`/plan` 前缀（半角/全角，转交前剥离）或保守词表（先出方案/只给计划/先别改代码/方案：…/plan only）命中才置 plan；`warp_probe` 的 `plan: true` 仍可作为模型显式补传。新增 `lib/plan-intent.js` 与 8 组单测。
+- 多路复审开启时卡拉自动斩断：相位·保留的进度共享在复审生效（会话覆盖或设置项）时关闭，避免 review lane 互相污染；`reviewEffective()` 统一判定口径，设置页粒子行显示提示。
+- 多路复审保留但降为**相位模式专属**（默认关）：`warp_probe_review`、`agent/turn-stopping` 硬门禁、会话级开关、5 个阈值都回来了；运输模式下调用该工具直接报错、门禁不生效。
+- 折跃卡拉保留（`khalaRelay`），并保住内置 pi 说明：pi 走 SDK 进程内运行，DSH 停必然一起停，等同「保留」。
+- 约束收紧：`warp_probe` 的 `probe` 只列 `config.enabled`（未启用的探机模型看不见、选不到），执行侧仍是硬拒（未知/未启用各自报错）。
+- README 按双模式（运输/相位）重写；`npm test` 156 pass。
+
 ## 0.7.5
 
 - BREAKING 去掉每探机「模型 / 思考强度」配置：`config.yml` 不再有 `modelWorkers` / `effortWorkers`，设置页与右栏卡片删掉这两个输入框，`warp_probe` 不再接受 `model` / `effort` 参数，插件也不再往 CLI 透传 `--model` / `--thinking`。老 `config.yml` 里残留的这两个键读到即丢，下次写盘自动清掉（不报错）。
@@ -15,7 +31,8 @@
 - 设置页「卡拉（折跃）」行加说明：内置 `pi` 走 SDK 在 DSH 进程内运行，DSH 停必然一起停，对 pi 恒等同「保留」；「斩断」只对 `omp` 等 CLI 子进程探机有效。README 同步。
 - 修「清理孤儿会话」成功提示被吞：`gcOrphans` 先 `say(结果)` 再 `load()`，而 `load()` 用整体替换把 `message` 清回空串。`load()` 改为函数式合并（保留 message/tone 与展开态/选择器/改名态，服务器实测结果打底不覆盖正在跑的状态）；`say()` 也改函数式，避免异步回调拿旧 state 覆盖新数据。
 - 清理孤儿会话的提示改口径：0 条也报「清理成功：没有孤儿会话」（绿色），有则「清理成功，已清理 N 个孤儿会话」；顺带补上 zh 缺的 `gcDone`/`gcSessions` 两个键（之前中文会直接显示键名）。
-- `npm test` 145 pass。
+- 约束收紧：`warp_probe` 的 `probe` 可选值只列 `config.enabled`（以前并上 `agents.d` 里「已添加但未启用」的探机，模型看得见、选了才在 execute 里被拒，白烧一轮）。执行侧原本就是硬拒（未知探机 / 未启用 各自报错，provider 也只注册启用项）。
+- `npm test` 150 pass。
 
 ## 0.7.4
 
