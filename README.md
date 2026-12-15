@@ -49,6 +49,7 @@ DSH 只当折跃门，活全折跃给本地 CLI 探机（Probe：你的机械哨
 2. `link:` 安装要在该目录先 `npm install`（运行时依赖：pi SDK / MCP SDK / typebox / undici）。然后重启桌面端。状态目录 `~/.dsh/warp-prism/` 自动建出（`config.yml`/`agents.d/`）；之后改配置/加删探机都**即时生效**，不用再重启。
 3. 加探机：`pi` 已内置常驻不用加；设置页/右栏「折跃棱镜」→「添加」→ 选其它本机 CLI 即加（自动纳入 enabled 并热注册）。名称可留空（跟 CLI 默认名）或事后「重命名」。
 4. 回滚：删上面两行，重启桌面端即回。状态只在 `~/.dsh/warp-prism/`；唯一写到别处的是派遣 `omp` 时在任务 cwd 注入 `.omp/mcp.json`（连同 `.omp/.gitignore` 把该文件挡在 git 外），删掉即净。
+5. 备份/恢复：manifest 已声明 `dsh.dataDirs`（`.dsh/warp-prism`，exclude `debug.log`/`probe-sessions`），dsh-config-manager 备份时默认收录该目录（`pluginData` 分区）；恢复回填后若想改回缺省，先删 `config.yml`，插件再种子重建。
 
 ## 验证（实测步骤）
 

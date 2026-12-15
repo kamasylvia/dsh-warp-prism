@@ -18,7 +18,14 @@
       "dshReleases": {
         "0.2.2-rc.1": "compatible"
       }
-    }
+    },
+    "dataDirs": [
+      {
+        "path": ".dsh/warp-prism",
+        "role": "config",
+        "exclude": ["debug.log", "probe-sessions"]
+      }
+    ]
   },
   "engines": {
     "dsh": ">=0.2.2-rc.1 <0.3.0-0",
