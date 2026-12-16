@@ -5,6 +5,7 @@
 - 适配 DSH 0.3.0-rc.2：`engines.dsh` 由 `>=0.2.2-rc.1 <0.3.0-0` 改为 `^0.3.0-rc.2`（原范围被 `incompatible-version` 拒载），`dsh.compatibility.dshReleases` 同步标 0.3.0-rc.2。
 - 运输模式工具收紧不再调用 0.2.3-alpha.2 起移除的 `ctx.tools.definitions(agent)`：改为 `restrict({ allow })` 自行校验继承工具，未知名字逐个降级（缺 `ask_user_question` 时只留 `warp_probe`）；新增 `test/prompt.test.js`。
 - 按 0.3.0-rc.2 安装源码核对仍在的接口：`subagents.registerProvider`（本插件走非 continuable 的 `start`）、`tools.register(tool)` 单参、`systemPrompt.section/getSectionOrder`、`agentPresets.composedPreset/acquireScope`、`connection.fetch.register`、客户端 slots `settings.section` / `sidebarRightTabs` / `sidebar.right.pane.tab` / `conversation.session.header.utilities`。
+- `PLUGIN_VERSION` 改为读取 `package.json` 的 `version`（原硬编码 0.8.0，0.8.1 设置页/诊断仍误报旧版本），发版不再两处手改。
 - `npm test` 160 pass。
 
 ## 0.8.0
