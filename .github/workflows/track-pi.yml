@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # 触发 publish.yml 的 workflow_dispatch
 
 concurrency:
   group: track-pi
@@ -58,8 +59,10 @@ jobs:
         if: steps.update.outputs.update == 'true'
         run: npm test
 
-      - name: Release (bump + tag; publish.yml publishes)
+      - name: Release (bump + tag + dispatch publish)
         if: steps.update.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -68,4 +71,8 @@ jobs:
           git add package.json package-lock.json
           git commit -m "chore(release): v$new (pi SDK ${{ steps.ver.outputs.latest }})"
           git tag "v$new"
+          # GITHUB_TOKEN 推的 tag 不会触发 publish.yml，改用 workflow_dispatch 派发（从 main 发布，内容与 tag 一致）
           git push origin main "v$new"
+          gh workflow run publish.yml --ref main
+          sleep 5
+          gh run list --workflow publish.yml --limit 1

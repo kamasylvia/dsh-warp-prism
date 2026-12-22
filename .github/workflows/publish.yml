@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch: # 供 track-pi.yml 在 tag push 不触发（GITHUB_TOKEN 限制）时手动派发
 
 permissions:
   id-token: write # OIDC（trusted publishing 必需）
