@@ -1,0 +1,71 @@
+# 每天跟踪 pi SDK（@earendil-works/pi-coding-agent）新版：升级 → API 面检查 + 测试 →
+# 自动 bump 插件 patch 版本并打 tag（publish.yml 随 tag 用 OIDC 发 npm）。
+# 只在 engines/semver（^1.8.0）范围内跟随；SDK 出大版本时 update 不动，本次运行空转结束。
+name: Track pi SDK
+
+on:
+  schedule:
+    - cron: '23 1 * * *' # 每天 01:23 UTC（北京 09:23）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: track-pi
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: Compare versions
+        id: ver
+        run: |
+          latest=$(npm view @earendil-works/pi-coding-agent version)
+          current=$(node -p "require('./package-lock.json').packages['node_modules/@earendil-works/pi-coding-agent'].version")
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          if [ "$latest" = "$current" ]; then echo "update=false" >> "$GITHUB_OUTPUT"; else echo "update=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Update pi SDK (semver range only)
+        id: update
+        if: steps.ver.outputs.update == 'true'
+        run: |
+          npm update @earendil-works/pi-coding-agent
+          installed=$(node -p "require('./package-lock.json').packages['node_modules/@earendil-works/pi-coding-agent'].version")
+          echo "installed=$installed" >> "$GITHUB_OUTPUT"
+          if [ "$installed" = "${{ steps.ver.outputs.current }}" ]; then
+            echo "update=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::latest ${{ steps.ver.outputs.latest }} 在 semver 范围外（大版本），需要手动适配"
+          else
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: SDK surface check
+        if: steps.update.outputs.update == 'true'
+        run: node scripts/pi-surface-check.mjs
+
+      - name: Test
+        if: steps.update.outputs.update == 'true'
+        run: npm test
+
+      - name: Release (bump + tag; publish.yml publishes)
+        if: steps.update.outputs.update == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          npm version patch --no-git-tag-version
+          new=$(node -p "require('./package.json').version")
+          git add package.json package-lock.json
+          git commit -m "chore(release): v$new (pi SDK ${{ steps.ver.outputs.latest }})"
+          git tag "v$new"
+          git push origin main "v$new"
