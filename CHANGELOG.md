@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2
+
+- 修 0.10.0 的破坏性遗留：删掉 `preset-warp-prism` 声明后，0.10 前创建的会话冷恢复时按记录的 preset id `warp-prism` 重新绑定，registry 抛 `agent-preset/not-found`，旧会话打不开。恢复同 id 同工具行的兼容声明（名称「折跃棱镜（兼容旧会话）」，order 9），它只是普通 preset——无特殊行为，人格仍由三态逻辑按会话注入；新会话建议选原生 preset。
+
 ## 0.11.0
 
 - BREAKING 模式改三态：`off`（关闭，普通会话，不注入折跃 persona）/ `phasing`（相位，默认缺省）/ `transport`（运输：锁工具到只剩转交 + 独立模型/思考强度）。设置页定**新会话缺省模式**（`config.yml` 的 `mode`，回来了），右栏按会话覆盖（`transport-sessions.json` 的 `mode` 字段；老 `on` 记录自动派生：true→transport、false→phasing；路由仍兼容老 `on` 字段）。新会话首次同步时按缺省落盘。离开运输时保留上次运输设置的模型/思考强度（不恢复开启前的值）。
