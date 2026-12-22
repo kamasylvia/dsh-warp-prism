@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- 相位模式 persona 适配原生 preset：除折跃棱镜 preset 外，原生 `standard`/`chat`/`cordis`/`ptc` 与本机插件 `claude-code`/`deep-ptc` 的会话在相位模式下也注入相位 persona；运输模式下这些会话不注入 persona、也不加锁工具，折跃棱镜 preset 行为不变。门禁判定抽为纯函数 `appliesToPreset()`（`lib/prompt.js`）并补单测，模式热切时补扫未跟踪的名单内会话。Refs #18。
+
 ## 0.8.1
 
 - 适配 DSH 0.3.0-rc.2：`engines.dsh` 由 `>=0.2.2-rc.1 <0.3.0-0` 改为 `^0.3.0-rc.2`（原范围被 `incompatible-version` 拒载），`dsh.compatibility.dshReleases` 同步标 0.3.0-rc.2。

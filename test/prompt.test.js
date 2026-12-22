@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { restrictToRelay } from '../lib/prompt.js';
+import { appliesToPreset, PHASING_PERSONA_PRESETS, restrictToRelay } from '../lib/prompt.js';
 
 function fakeTools(known) {
   const calls = [];
@@ -58,5 +58,27 @@ describe('restrictToRelay', () => {
     assert.equal(dispose, undefined);
     assert.equal(warnings.length, 1);
     assert.match(warnings[0], /restrict 失败/);
+  });
+});
+
+describe('appliesToPreset', () => {
+  it('折跃棱镜 preset 双模式照旧', () => {
+    assert.equal(appliesToPreset('warp-prism', 'transport'), true);
+    assert.equal(appliesToPreset('warp-prism', 'phasing'), true);
+  });
+
+  it('名单内原生/插件 preset 仅相位模式', () => {
+    for (const id of ['standard', 'chat', 'cordis', 'ptc', 'claude-code', 'deep-ptc']) {
+      assert.equal(appliesToPreset(id, 'phasing'), true, id);
+      assert.equal(appliesToPreset(id, 'transport'), false, id);
+    }
+    assert.deepEqual([...PHASING_PERSONA_PRESETS], ['standard', 'chat', 'cordis', 'ptc', 'claude-code', 'deep-ptc']);
+  });
+
+  it('名单外与未知 preset 双模式都不管', () => {
+    for (const id of ['minimal', 'unknown-preset', undefined, null, '']) {
+      assert.equal(appliesToPreset(id, 'phasing'), false, String(id));
+      assert.equal(appliesToPreset(id, 'transport'), false, String(id));
+    }
   });
 });
