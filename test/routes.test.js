@@ -611,11 +611,12 @@ describe('会话级运输路由', () => {
     assert.deepEqual(readTransportSessions(dir), {});
   });
 
-  it('开启时拷贝设置页缺省；开启后可只改模型/思考强度；关闭留 on:false 给 prompt 层保留模型后清理', async () => {
+  it('切运输时拷贝设置页缺省；运输中可只改模型/思考强度；切回相位记录留三态', async () => {
     const { dir, state, post, get } = setup();
     state.config.transport = { provider: 'p', model: 'm', effort: 'low' };
-    let payload = await body(await post(jsonRequest('POST', { sessionId: 's1', on: true }, action)));
+    let payload = await body(await post(jsonRequest('POST', { sessionId: 's1', mode: 'transport' }, action)));
     assert.equal(payload.transport, true);
+    assert.equal(payload.sessionMode, 'transport');
     assert.deepEqual(payload.transportChoice, { provider: 'p', model: 'm', effort: 'low' });
     // 测试里没有 DSH（prompt 层未挂）：如实回报 live:false，记录照常落盘。
     assert.equal(payload.applied.live, false);
@@ -623,14 +624,17 @@ describe('会话级运输路由', () => {
     assert.deepEqual(payload.transportChoice, { provider: 'p', model: 'm', effort: 'high' });
     const view = await body(await get(jsonRequest('GET', undefined, {}, 'http://localhost/api/warp-prism/state?session=s1')));
     assert.equal(view.transport, true);
-    payload = await body(await post(jsonRequest('POST', { sessionId: 's1', on: false }, action)));
+    assert.equal(view.sessionMode, 'transport');
+    payload = await body(await post(jsonRequest('POST', { sessionId: 's1', mode: 'phasing' }, action)));
     assert.equal(payload.transport, false);
-    assert.equal(readTransportSessions(dir)['session:s1'].on, false);
-    assert.equal(readTransportSessions(dir)['session:s1'].effort, 'high', '关闭时保留上次选择的记录不被提前清掉');
-    // 没开过的会话再关：幂等，不建记录。
+    assert.equal(payload.sessionMode, 'phasing');
+    assert.equal(readTransportSessions(dir)['session:s1'].mode, 'phasing');
+    assert.equal(readTransportSessions(dir)['session:s1'].effort, 'high', '保留上次选择的记录不被提前清掉');
+    // 老字段 on 仍兼容；没建过记录的会话切模式会落盘一份。
     payload = await body(await post(jsonRequest('POST', { sessionId: 's2', on: false }, action)));
     assert.equal(payload.transport, false);
-    assert.equal(readTransportSessions(dir)['session:s2'], undefined);
+    assert.equal(payload.sessionMode, 'phasing');
+    assert.equal(readTransportSessions(dir)['session:s2'].mode, 'phasing');
   });
 
   it('模型目录来自 ctx.llm；llm 不可用时不假装有空目录', async () => {

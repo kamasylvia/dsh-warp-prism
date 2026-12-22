@@ -54,15 +54,19 @@ describe('运输记录', () => {
   it('新开启的会话从设置页缺省拷贝一份（各会话之后独立）', () => {
     assert.deepEqual(
       newTransportRecord({ provider: 'local', model: 'q4', effort: ' low ' }),
-      { on: true, provider: 'local', model: 'q4', effort: 'low', previous: null },
+      { mode: 'transport', provider: 'local', model: 'q4', effort: 'low', previous: null },
     );
+    assert.equal(newTransportRecord({}, 'off').mode, 'off');
+    assert.equal(newTransportRecord({}, 'bogus').mode, 'transport', '非法模式回默认 transport');
   });
-  it('读盘记录只留可信字段；previous 形状不对即丢', () => {
+  it('读盘记录只留可信字段；previous 形状不对即丢；老 on 记录派生模式', () => {
     assert.deepEqual(
       normalizeTransportRecord({ on: true, provider: 'p', model: 'm', junk: 1, previous: { provider: 'a' } }),
-      { on: true, provider: 'p', model: 'm', effort: '', previous: null },
+      { mode: 'transport', provider: 'p', model: 'm', effort: '', previous: null },
     );
-    assert.equal(normalizeTransportRecord({ on: 'yes' }).on, false);
+    assert.equal(normalizeTransportRecord({ on: 'yes' }).mode, 'phasing');
+    assert.equal(normalizeTransportRecord({ mode: 'off' }).mode, 'off');
+    assert.equal(normalizeTransportRecord({ mode: 'bogus', on: true }).mode, 'transport');
   });
   it('非法三元组报错', () => {
     assert.throws(() => normalizeTransportChoice({ provider: 1 }), /provider 须为字符串/);
@@ -76,7 +80,7 @@ describe('运输记录', () => {
     const dir = mkdtempSync(join(tmpdir(), 'warp-transport-'));
     assert.deepEqual(readTransportSessions(dir), {});
     writeTransportSessions(dir, { 'session:s1': newTransportRecord({}) });
-    assert.deepEqual(readTransportSessions(dir), { 'session:s1': { on: true, provider: '', model: '', effort: '', previous: null } });
+    assert.deepEqual(readTransportSessions(dir), { 'session:s1': { mode: 'transport', provider: '', model: '', effort: '', previous: null } });
   });
 });
 

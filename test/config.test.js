@@ -11,7 +11,7 @@ import { Config, mergeConfig } from '../lib/index.js';
 import { buildRefs, resolveConfig } from '../lib/schema.js';
 import { readConfig } from '../lib/store.js';
 
-const ROW_DEFAULTS = { enabled: ['pi', 'omp'], stateDir: '', maxTime: '2h' };
+const ROW_DEFAULTS = { mode: 'phasing', enabled: ['pi', 'omp'], stateDir: '', maxTime: '2h' };
 
 describe('Config schema', () => {
   it('字段齐全，DSH 原生表单可渲染', () => {
@@ -30,13 +30,17 @@ describe('Config schema', () => {
     assert.ok(v);
   });
 
-  it('不再有全局 mode：运输是会话级开关，塔台卡拉也已移除', () => {
+  it('mode 是设置页缺省三态（off/phasing/transport），塔台卡拉已移除', () => {
     const shape = Config.toJSON();
     const fields = Object.keys(shape.refs[shape.uid].dict);
-    assert.ok(!fields.includes('mode'), '全局 mode 应已移除');
+    assert.ok(fields.includes('mode'), 'mode 应在');
     assert.ok(!fields.includes('orchestratorStyle'), '塔台卡拉应已移除');
-    // 老行配置里的 mode 被忽略而不是报错（升级后旧 patch 行不至于把插件打挂）。
-    assert.equal(Config({ ...ROW_DEFAULTS, mode: 'relay' }).enabled.length, 2);
+    const u = shape.refs[shape.refs[shape.uid].dict.mode];
+    assert.deepEqual(u.list.map((id) => shape.refs[id].value).sort(), ['off', 'phasing', 'transport']);
+    // 老行配置里的老枚举自动迁移，不报错。
+    assert.equal(Config({ ...ROW_DEFAULTS, mode: 'relay' }).mode, 'transport');
+    assert.equal(Config({ ...ROW_DEFAULTS, mode: 'orchestrator' }).mode, 'phasing');
+    assert.throws(() => Config({ ...ROW_DEFAULTS, mode: 'bogus' }), /mode 非法/);
   });
 
   it('enabled 空数组拒绝', () => {
@@ -98,7 +102,7 @@ describe('writeConfig 回环', () => {
     const { writeFileSync } = process.getBuiltinModule('node:fs');
     writeFileSync(join(dir, 'config.yml'), 'mode: relay\nmaxConcurrency: 3\nenabled:\n  - "omp"\nbroadcast_omp: true\n');
     const back = readConfig(dir);
-    assert.equal(back.mode, undefined, '旧 mode 键读到即忽略（运输已是会话级开关）');
+    assert.equal(back.mode, 'transport', '旧 relay 迁移为 transport');
     assert.equal(back.maxConcurrency, undefined);
     assert.equal(back.broadcast, undefined);
   });
@@ -137,13 +141,14 @@ describe('手写 descriptor 结构对拍', () => {
     }
     if (!z) return; // 宿主无真库时跳过（CI 有）。
     const real = z.object({
+      mode: z.union([z.const('off'), z.const('phasing'), z.const('transport')]).default('phasing'),
       enabled: z.array(z.string()).default(['pi', 'omp']),
       stateDir: z.string().default(''),
       maxTime: z.string().default('2h'),
     }).toJSON();
     const mine = buildRefs();
     const typeOf = (shape, field) => shape.refs[shape.refs[shape.uid].dict[field]].type;
-    for (const f of ['enabled', 'stateDir', 'maxTime']) {
+    for (const f of ['mode', 'enabled', 'stateDir', 'maxTime']) {
       assert.equal(typeOf(mine, f), typeOf(real, f), `字段类型分叉: ${f}`);
     }
     assert.deepEqual(Object.keys(mine.refs[mine.uid].dict).sort(), Object.keys(real.refs[real.uid].dict).sort());
@@ -151,7 +156,9 @@ describe('手写 descriptor 结构对拍', () => {
 
   it('resolveConfig 缺省/非法与行语义一致', () => {
     assert.deepEqual(resolveConfig({}), ROW_DEFAULTS);
-    assert.equal(resolveConfig({ mode: 'relay' }).mode, undefined, '老行配置的 mode 被忽略');
+    assert.equal(resolveConfig({ mode: 'relay' }).mode, 'transport', '老值迁移');
+    assert.equal(resolveConfig({ mode: 'orchestrator' }).mode, 'phasing');
+    assert.throws(() => resolveConfig({ mode: 'x' }), /mode 非法/);
     assert.throws(() => resolveConfig({ enabled: [] }), /至少保留 1 台探机/);
   });
 });

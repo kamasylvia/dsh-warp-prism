@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0
+
+- BREAKING 模式改三态：`off`（关闭，普通会话，不注入折跃 persona）/ `phasing`（相位，默认缺省）/ `transport`（运输：锁工具到只剩转交 + 独立模型/思考强度）。设置页定**新会话缺省模式**（`config.yml` 的 `mode`，回来了），右栏按会话覆盖（`transport-sessions.json` 的 `mode` 字段；老 `on` 记录自动派生：true→transport、false→phasing；路由仍兼容老 `on` 字段）。新会话首次同步时按缺省落盘。离开运输时保留上次运输设置的模型/思考强度（不恢复开启前的值）。
+- 多路复审只在相位模式显示与生效：设置页看缺省模式、右栏看本会话模式；关闭/运输会话里不显示、工具与硬门禁也不生效。卡拉强制斩断的判定同步改为「相位 + 复审生效」。
+- `npm test` 181 pass。
+
+BREAKING CHANGE: `mode` 重新成为设置页的新会话缺省（三态）；单会话模式由右栏覆盖。已有会话重启后按记录/缺省重新判定（老 `on` 记录自动迁移）。
+
 ## 0.10.2
 
 - 补会话没有记录过模型选择（`agent.model.current()` 为 null）时的两条路径：开运输时只要运输选择能解析就切换（不再直接放弃），关运输时保留值照常 `select`；关运输路径补 `prompt.transport.keep` 诊断日志（kept/current）。npm test 180 pass。

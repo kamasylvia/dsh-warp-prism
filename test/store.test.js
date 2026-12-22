@@ -27,9 +27,9 @@ function freshDir() {
 describe('writeConfig/readConfig', () => {
   it('往返一致', () => {
     const dir = freshDir();
-    writeConfig(dir, { khalaRelay: 'severed', enabled: ['omp', 'pi'], defaultProbe: 'pi', order: ['pi', 'omp'], transport: { provider: 'p', model: 'm', effort: 'low' } });
+    writeConfig(dir, { mode: 'off', khalaRelay: 'severed', enabled: ['omp', 'pi'], defaultProbe: 'pi', order: ['pi', 'omp'], transport: { provider: 'p', model: 'm', effort: 'low' } });
     const back = readConfig(dir);
-    assert.equal(back.mode, undefined, '全局 mode 已移除');
+    assert.equal(back.mode, 'off', '缺省模式往返一致');
     assert.deepEqual(back.transport, { provider: 'p', model: 'm', effort: 'low' }, '运输缺省模型/思考强度往返一致');
     assert.equal(back.khalaRelay, 'severed');
     assert.deepEqual(back.enabled, ['omp', 'pi']);
@@ -39,7 +39,7 @@ describe('writeConfig/readConfig', () => {
 
   it('缺省文件回默认（折跃卡拉保留 / pi+omp）', () => {
     const back = readConfig(freshDir());
-    assert.equal(back.mode, undefined, '全局 mode 已移除：任何会话默认相位');
+    assert.equal(back.mode, 'phasing', '缺省模式回 phasing');
     assert.deepEqual(back.transport, { provider: '', model: '', effort: '' }, '运输缺省 = 跟会话');
     assert.equal(back.khalaRelay, 'joined');
     assert.deepEqual(back.enabled, ['pi', 'omp']);
@@ -48,11 +48,13 @@ describe('writeConfig/readConfig', () => {
     assert.equal(back.review.enabled, false, '多路复审默认关');
   });
 
-  it('老 mode 键读到即忽略（合法或非法都不报错）；transport 形状非法报文件行', () => {
+  it('老 mode 值迁移（relay → transport），非法值与 transport 形状非法报文件行', () => {
     const dir = freshDir();
     const { writeFileSync } = process.getBuiltinModule('node:fs');
+    writeFileSync(join(dir, 'config.yml'), 'mode: relay\nenabled:\n  - "omp"\n');
+    assert.equal(readConfig(dir).mode, 'transport');
     writeFileSync(join(dir, 'config.yml'), 'mode: bogus\nenabled:\n  - "omp"\n');
-    assert.equal(readConfig(dir).mode, undefined);
+    assert.throws(() => readConfig(dir), /mode 非法/);
     writeFileSync(join(dir, 'config.yml'), 'transport:\n  - "x"\nenabled:\n  - "omp"\n');
     assert.throws(() => readConfig(dir), /transport 须为映射/);
   });
