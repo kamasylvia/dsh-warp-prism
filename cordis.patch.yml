@@ -33,3 +33,45 @@
       config:
         # 折跃 persona 的开关，默认开。
         relayPersona: true
+    - id: preset-warp-prism
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        # 兼容声明：0.10 前的会话记录了这个 preset id，声明被删会让旧会话恢复时报
+        # agent-preset/not-found。保留同 id 同工具行让它们继续可用；它只是普通 preset，
+        # 无任何特殊行为（人格由三态逻辑按会话注入），新会话建议用原生 preset。
+        id: warp-prism
+        name: 折跃棱镜（兼容旧会话）
+        description: 兼容 0.10 前的旧会话；新会话请选原生 preset，模式在右栏折跃棱镜页按会话设置。
+        order: 9
+        plugins:
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 8192
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              customSkillDirs: !!js "(() => { try { const path = process.getBuiltinModule('node:path'); const mod = process.getBuiltinModule('node:module'); return [path.join(path.dirname(mod.createRequire(baseUrl).resolve('dsh-warp-prism/package.json')), 'agents.d', 'skills')]; } catch { return []; } })()"
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+            config:
+              catalogDescriptionMaxLength: 120
