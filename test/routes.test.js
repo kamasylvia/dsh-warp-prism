@@ -611,7 +611,7 @@ describe('会话级运输路由', () => {
     assert.deepEqual(readTransportSessions(dir), {});
   });
 
-  it('开启时拷贝设置页缺省；开启后可只改模型/思考强度；关闭留 on:false 给 prompt 层恢复后清理', async () => {
+  it('开启时拷贝设置页缺省；开启后可只改模型/思考强度；关闭留 on:false 给 prompt 层保留模型后清理', async () => {
     const { dir, state, post, get } = setup();
     state.config.transport = { provider: 'p', model: 'm', effort: 'low' };
     let payload = await body(await post(jsonRequest('POST', { sessionId: 's1', on: true }, action)));
@@ -626,7 +626,7 @@ describe('会话级运输路由', () => {
     payload = await body(await post(jsonRequest('POST', { sessionId: 's1', on: false }, action)));
     assert.equal(payload.transport, false);
     assert.equal(readTransportSessions(dir)['session:s1'].on, false);
-    assert.equal(readTransportSessions(dir)['session:s1'].effort, 'high', '恢复 previous 要用的记录不被提前清掉');
+    assert.equal(readTransportSessions(dir)['session:s1'].effort, 'high', '关闭时保留上次选择的记录不被提前清掉');
     // 没开过的会话再关：幂等，不建记录。
     payload = await body(await post(jsonRequest('POST', { sessionId: 's2', on: false }, action)));
     assert.equal(payload.transport, false);

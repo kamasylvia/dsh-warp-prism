@@ -121,7 +121,7 @@ const transportRecord = { provider: 'local', model: 'q4', effort: 'low' };
 const transportSelection = { provider: 'local', model: 'q4', reasoningEffort: 'low' };
 
 describe('会话级运输（prompt 层）', () => {
-  it('任何会话默认只注入相位 persona；开运输后锁工具并切模型，关掉恢复并清记录', async () => {
+  it('任何会话默认只注入相位 persona；开运输后锁工具并切模型，关掉保留模型并解锁、清记录', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'warp-prompt-'));
     const previousHome = process.env.DSH_HOME;
     process.env.DSH_HOME = dir;
@@ -154,15 +154,38 @@ describe('会话级运输（prompt 层）', () => {
       await syncTransportNow('s1');
       assert.equal(host.calls.selects.length, 1);
 
-      // 关运输：恢复会话原有模型、解锁、清记录。
+      // 关运输：保留运输期间设置的模型/思考强度、解锁、清记录。
       const map = readTransportSessions(stateDir);
       map['session:s1'].on = false;
       writeTransportSessions(stateDir, map);
       const off = await syncTransportNow('s1');
       assert.equal(off.transport, false);
-      assert.deepEqual(off.model, { restored: true, selection: own });
-      assert.deepEqual(agent.model.current(), own);
+      assert.deepEqual(off.model, { kept: false });
+      assert.deepEqual(agent.model.current(), transportSelection);
+      assert.equal(host.calls.selects.length, 1, '关运输不再把模型改回开启前的选择');
       assert.equal(host.calls.restrict.at(-1).disposed, true);
+      assert.equal(readTransportSessions(stateDir)['session:s1'], undefined);
+    } finally {
+      if (previousHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousHome;
+    }
+  });
+
+  it('关运输时若会话模型已偏离上次运输设置，会把模型切回那次设置并解锁', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'warp-prompt-'));
+    const previousHome = process.env.DSH_HOME;
+    process.env.DSH_HOME = dir;
+    try {
+      const stateDir = join(dir, 'warp-prism'); // 插件状态目录 = $DSH_HOME/warp-prism
+      const host = fakeHost();
+      applyPrompt(host.ctx, {});
+      await Promise.resolve();
+      const agent = host.makeAgent('s1', own);
+      await host.handlers.get('agent/created')({ agent });
+      // 运输开着时切模型，但会话侧没经过本插件的同步（例如面板设置后下一次重算）。
+      writeTransportSessions(stateDir, { 'session:s1': { on: false, ...transportRecord, previous: own } });
+      const off = await syncTransportNow('s1');
+      assert.deepEqual(off.model, { kept: true, selection: transportSelection });
+      assert.deepEqual(agent.model.current(), transportSelection);
       assert.equal(readTransportSessions(stateDir)['session:s1'], undefined);
     } finally {
       if (previousHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousHome;
