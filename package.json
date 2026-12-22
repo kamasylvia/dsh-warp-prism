@@ -78,7 +78,7 @@
     "test": "node --test test/*.test.js"
   },
   "type": "module",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "dependencies": {
     "@earendil-works/pi-coding-agent": "^1.8.0",
     "@modelcontextprotocol/sdk": "^1.30.0",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.2
+
+- 补会话没有记录过模型选择（`agent.model.current()` 为 null）时的两条路径：开运输时只要运输选择能解析就切换（不再直接放弃），关运输时保留值照常 `select`；关运输路径补 `prompt.transport.keep` 诊断日志（kept/current）。npm test 180 pass。
+
 ## 0.10.1
 
 - 修「关闭运输后模型/思考强度变缺省」：关闭时不再 `select(previous)` 恢复开启前的选择，改为保留运输期间用户设置的模型与思考强度（全「跟会话」时不动），只解锁工具；右栏提示文案同步。npm test 全绿。

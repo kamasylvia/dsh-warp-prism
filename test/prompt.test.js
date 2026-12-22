@@ -192,6 +192,32 @@ describe('会话级运输（prompt 层）', () => {
     }
   });
 
+  it('会话还没有记录过模型选择时，开运输照样切、关运输照样保留', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'warp-prompt-'));
+    const previousHome = process.env.DSH_HOME;
+    process.env.DSH_HOME = dir;
+    try {
+      const stateDir = join(dir, 'warp-prism'); // 插件状态目录 = $DSH_HOME/warp-prism
+      const host = fakeHost();
+      applyPrompt(host.ctx, {});
+      await Promise.resolve();
+      const agent = host.makeAgent('s1', null);
+      await host.handlers.get('agent/created')({ agent });
+      writeTransportSessions(stateDir, { 'session:s1': { on: true, ...transportRecord, previous: null } });
+      const on = await syncTransportNow('s1');
+      assert.deepEqual(on.model, { switched: true, selection: transportSelection });
+      assert.deepEqual(agent.model.current(), transportSelection);
+      const map = readTransportSessions(stateDir);
+      map['session:s1'].on = false;
+      writeTransportSessions(stateDir, map);
+      const off = await syncTransportNow('s1');
+      assert.deepEqual(off.model, { kept: false });
+      assert.deepEqual(agent.model.current(), transportSelection, '关运输后仍是上次设置的运输模型');
+    } finally {
+      if (previousHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousHome;
+    }
+  });
+
   it('运输模型不可用：如实回报错误，不切换，锁照样生效', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'warp-prompt-'));
     const previousHome = process.env.DSH_HOME;
