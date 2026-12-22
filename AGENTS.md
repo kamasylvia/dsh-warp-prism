@@ -20,9 +20,10 @@
 ## 代码约定
 
 - 统一术语 **probe / 探机**（星灵风：探机即跑任务的本地 CLI 助手；代码标识 worker/probe 混用过渡中，详见 issue；不再使用 foreman / 工头、苦力；CHANGELOG 历史条目除外）。
-- 配置键：`proxyWorkers` / `modelWorkers` / `effortWorkers` / `defaultWorker` / `order`（旧键不兼容）。
-- 工具契约：`warp_worker`，参数 `worker`。
-- 状态目录：`$DSH_HOME/warp-prism`；会话目录 `worker-sessions/`。
+- 配置键：`enabled` / `defaultProbe` / `order` / `khalaRelay` / `proxyUrl` / `proxyWorkers` / `review` / `transport`（全局 `mode` 与每探机 model/effort 已移除；运输是会话级开关，记录在 `transport-sessions.json`）。
+- 工具契约：`warp_probe`（参数 `probe`）与 `warp_probe_review`。
+- 不带独立 preset：任何 preset 的会话默认相位，运输由右栏按会话开。
+- 状态目录：`$DSH_HOME/warp-prism`；会话目录 `probe-sessions/`。
 - 测试：`npm test`（node:test）。改动提交前必须绿。
 - 配置写盘只在 `lib/store.js`；`config.yml` 是唯一事实源，改动即时热加载。
 

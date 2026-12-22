@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0
+
+- BREAKING 去掉独立 preset（`preset-warp-prism` 行）与全局 `mode`：任何 preset 的会话默认相位（persona 注入全部 preset，subagent 子会话除外）；`config.yml` 与行配置里的老 `mode` 键读到即忽略。已有的「折跃棱镜」会话失去专用 preset，按宿主默认 preset 继续。
+- BREAKING 运输改为**会话级开关**：会话右侧「折跃棱镜」页「本会话运输」手动开，只作用于该会话；开启后工具 restrict 到只剩 `warp_probe` + `ask_user_question`，关闭即解锁。记录在 `transport-sessions.json`，重启后仍生效。设置页不再提供运输/相位单选。
+- 运输的**独立模型与思考强度**：设置页放缺省（`transport.provider/model/effort`，空 = 跟会话），右栏可按会话单独改；选项首项「跟会话」，其后是 `ctx.llm` 提供的 providers + models + 思考强度档位（`GET /api/warp-prism/models`，与官方选择器同源）。开启运输时经 `agent.model.select()` 切换（切换前 `resolveCallConfig` 校验），关闭时恢复会话原有选择；不走官方 `remote.session.selectModel`，因为它会把这次选择存成账号默认模型。只改思考强度、模型跟会话也可以。
+- 多路复审不再绑定相位：默认关，运输会话里不可用（工具已锁到转交）；卡拉两义改按「会话是否运输」区分。
+- `npm test` 178 pass（新增 `lib/transport.js` 纯逻辑、运输路由、假宿主驱动的开/关运输集成用例）。
+
+BREAKING CHANGE: 删除了 `preset-warp-prism` 与全局 `mode`。迁移：不需要专用 preset，任意会话直接用；要运输就在会话右栏「折跃棱镜」页开「本会话运输」。`config.yml` 里的 `mode:` 可删（留着也会在下次写盘时清掉）。
+
 ## 0.9.0
 
 - 相位模式 persona 适配原生 preset：除折跃棱镜 preset 外，原生 `standard`/`chat`/`cordis`/`ptc` 与本机插件 `claude-code`/`deep-ptc` 的会话在相位模式下也注入相位 persona；运输模式下这些会话不注入 persona、也不加锁工具，折跃棱镜 preset 行为不变。门禁判定抽为纯函数 `appliesToPreset()`（`lib/prompt.js`）并补单测，模式热切时补扫未跟踪的名单内会话。Refs #18。

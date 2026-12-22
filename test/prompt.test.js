@@ -5,7 +5,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { appliesToPreset, PHASING_PERSONA_PRESETS, restrictToRelay } from '../lib/prompt.js';
+import { apply as applyPrompt, restrictToRelay, syncTransportNow } from '../lib/prompt.js';
+import { readTransportSessions, writeTransportSessions } from '../lib/store.js';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 function fakeTools(known) {
   const calls = [];
@@ -61,24 +65,150 @@ describe('restrictToRelay', () => {
   });
 });
 
-describe('appliesToPreset', () => {
-  it('折跃棱镜 preset 双模式照旧', () => {
-    assert.equal(appliesToPreset('warp-prism', 'transport'), true);
-    assert.equal(appliesToPreset('warp-prism', 'phasing'), true);
-  });
+/** 假宿主：inject 立即给作用域，agent 的 tools/systemPrompt/model 全部记账。 */
+function fakeHost() {
+  const handlers = new Map();
+  const agents = [];
+  const calls = { restrict: [], selects: [], resolved: [], sections: [] };
+  const makeAgent = (id, current, origin) => {
+    const agent = {
+      session: { id, header: origin ? { origin } : {} },
+      model: {
+        state: current,
+        current() { return this.state; },
+        select(selection) { this.state = selection; calls.selects.push({ id, selection }); },
+      },
+      ctx: {
+        tools: {
+          restrict(filter) {
+            const entry = { id, filter, disposed: false };
+            calls.restrict.push(entry);
+            return () => { entry.disposed = true; };
+          },
+        },
+        systemPrompt: {
+          getSectionOrder: () => 1,
+          section(spec) { calls.sections.push({ id, name: spec.name, text: spec.text }); return () => {}; },
+        },
+        effect(fn) { return fn(); },
+      },
+    };
+    agents.push(agent);
+    return agent;
+  };
+  const scope = {
+    logger: { warn() {} },
+    llm: {
+      async resolveCallConfig(selection) {
+        calls.resolved.push(selection);
+        if (selection.provider === 'bad') throw new Error('unknown provider');
+        return selection;
+      },
+      listProviders: () => [],
+      listModels: async () => [],
+      resolveModelInfo: async () => ({}),
+    },
+    agents: { list: () => agents, get: (id) => agents.find((a) => a.session.id === id) },
+    on(event, handler) { handlers.set(event, handler); },
+    effect(fn) { return fn(); },
+  };
+  const ctx = { logger: scope.logger, inject(_deps, fn) { fn(scope); return () => {}; } };
+  return { ctx, handlers, calls, makeAgent };
+}
 
-  it('名单内原生/插件 preset 仅相位模式', () => {
-    for (const id of ['standard', 'chat', 'cordis', 'ptc', 'claude-code', 'deep-ptc']) {
-      assert.equal(appliesToPreset(id, 'phasing'), true, id);
-      assert.equal(appliesToPreset(id, 'transport'), false, id);
+const own = { provider: 'deepseek', model: 'v4', reasoningEffort: 'high' };
+const transportRecord = { provider: 'local', model: 'q4', effort: 'low' };
+const transportSelection = { provider: 'local', model: 'q4', reasoningEffort: 'low' };
+
+describe('会话级运输（prompt 层）', () => {
+  it('任何会话默认只注入相位 persona；开运输后锁工具并切模型，关掉恢复并清记录', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'warp-prompt-'));
+    const previousHome = process.env.DSH_HOME;
+    process.env.DSH_HOME = dir;
+    const stateDir = join(dir, 'warp-prism'); // 插件状态目录 = $DSH_HOME/warp-prism
+    try {
+      const host = fakeHost();
+      applyPrompt(host.ctx, {});
+      await Promise.resolve();
+      const agent = host.makeAgent('s1', own);
+      await host.handlers.get('agent/created')({ agent });
+      assert.equal(host.calls.sections.at(-1).name, 'deployment:persona-prefix');
+      assert.match(host.calls.sections.at(-1).text, /相位模式/);
+      assert.equal(host.calls.restrict.length, 0, '没开运输不锁工具');
+      assert.equal(host.calls.selects.length, 0);
+
+      // 开运输：记录落盘后由路由调 syncTransportNow。
+      writeTransportSessions(stateDir, { 'session:s1': { on: true, ...transportRecord, previous: null } });
+      const on = await syncTransportNow('s1');
+      assert.equal(on.live, true);
+      assert.equal(on.transport, true);
+      assert.equal(on.locked, true);
+      assert.deepEqual(on.model, { switched: true, selection: transportSelection });
+      assert.deepEqual(host.calls.restrict.at(-1).filter, { allow: ['warp_probe', 'ask_user_question'] });
+      assert.deepEqual(host.calls.resolved.at(-1), transportSelection, '切换前先过 llm 校验');
+      assert.deepEqual(agent.model.current(), transportSelection);
+      assert.deepEqual(readTransportSessions(stateDir)['session:s1'].previous, own, '开启前的会话自有选择落盘');
+      assert.match(host.calls.sections.at(-1).text, /运输模式/, 'persona 换成运输版');
+
+      // 再同步一次不重复切换。
+      await syncTransportNow('s1');
+      assert.equal(host.calls.selects.length, 1);
+
+      // 关运输：恢复会话原有模型、解锁、清记录。
+      const map = readTransportSessions(stateDir);
+      map['session:s1'].on = false;
+      writeTransportSessions(stateDir, map);
+      const off = await syncTransportNow('s1');
+      assert.equal(off.transport, false);
+      assert.deepEqual(off.model, { restored: true, selection: own });
+      assert.deepEqual(agent.model.current(), own);
+      assert.equal(host.calls.restrict.at(-1).disposed, true);
+      assert.equal(readTransportSessions(stateDir)['session:s1'], undefined);
+    } finally {
+      if (previousHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousHome;
     }
-    assert.deepEqual([...PHASING_PERSONA_PRESETS], ['standard', 'chat', 'cordis', 'ptc', 'claude-code', 'deep-ptc']);
   });
 
-  it('名单外与未知 preset 双模式都不管', () => {
-    for (const id of ['minimal', 'unknown-preset', undefined, null, '']) {
-      assert.equal(appliesToPreset(id, 'phasing'), false, String(id));
-      assert.equal(appliesToPreset(id, 'transport'), false, String(id));
+  it('运输模型不可用：如实回报错误，不切换，锁照样生效', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'warp-prompt-'));
+    const previousHome = process.env.DSH_HOME;
+    process.env.DSH_HOME = dir;
+    const stateDir = join(dir, 'warp-prism'); // 插件状态目录 = $DSH_HOME/warp-prism
+    try {
+      const host = fakeHost();
+      applyPrompt(host.ctx, {});
+      await Promise.resolve();
+      const agent = host.makeAgent('s1', own);
+      await host.handlers.get('agent/created')({ agent });
+      writeTransportSessions(stateDir, { 'session:s1': { on: true, provider: 'bad', model: 'x', effort: '', previous: null } });
+      const result = await syncTransportNow('s1');
+      assert.equal(result.locked, true);
+      assert.match(result.model.error, /运输模型不可用/);
+      assert.equal(host.calls.selects.length, 0);
+      assert.deepEqual(agent.model.current(), own);
+    } finally {
+      if (previousHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousHome;
+    }
+  });
+
+  it('subagent 子会话不套 persona 也不锁；会话没在跑时如实回报 live:false', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'warp-prompt-'));
+    const previousHome = process.env.DSH_HOME;
+    process.env.DSH_HOME = dir;
+    const stateDir = join(dir, 'warp-prism'); // 插件状态目录 = $DSH_HOME/warp-prism
+    try {
+      const host = fakeHost();
+      applyPrompt(host.ctx, {});
+      await Promise.resolve();
+      writeTransportSessions(stateDir, { 'session:c1': { on: true, ...transportRecord, previous: null } });
+      const child = host.makeAgent('c1', own, 'subagent');
+      await host.handlers.get('agent/created')({ agent: child });
+      assert.equal(host.calls.sections.length, 0);
+      assert.equal(host.calls.restrict.length, 0);
+      assert.equal((await syncTransportNow('c1')).transport, false);
+      assert.equal((await syncTransportNow('nope')).live, false);
+    } finally {
+      if (previousHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousHome;
     }
   });
 });

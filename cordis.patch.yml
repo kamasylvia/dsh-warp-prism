@@ -1,24 +1,25 @@
 # dsh-warp-prism bundle layer.
 #
-# 本插件替代 dsh-subagent-omp（one-shot 无会话）：DSH 只做折跃门，活折跃给本地 CLI 探机（会话级绑定，不断线）。
+# 本插件替代 dsh-subagent-omp（one-shot 无会话）：活折跃给本地 CLI 探机（会话级绑定，不断线）。
 # omp provider（provider: omp）；其余 CLI
 #（pi/codex/kilo/claude/自定义）用户自写 agents.d/*.yml，走 warp_probe（probe 参数选探机）。
 # 探机分发工具（host 注册；老参数名 worker 仍兼容）。
 #
+# 不带独立 preset：任何 preset 的会话默认相位（能交给探机的活都交给探机）。运输是会话级开关
+# （右栏手动开），开启后锁工具到只剩转交，并走运输自己的模型/思考强度。
+#
 # 启用：在 profile package.json dependencies 加
-#   "dsh-warp-prism": "link:/Volumes/Ext SSD/Documents/Development/dsh/dsh-warp-prism"
+#   "dsh-warp-prism": "link:/path/to/dsh-warp-prism"
 # 并在 dsh.profile.bundles 追加 "dsh-warp-prism"。回滚：删这两行，重启桌面端。
 - insert:
     - id: warp-prism
       name: dsh-warp-prism
       config:
         # 下列字段由设置页原生表单渲染（Config schema，见 lib/schema.js）。
-        # 模式：transport = 运输（DSH 只开门，锁工具）| phasing = 相位（解锁工具，但只有只能用 DSH 干的活才出手）。
-        mode: transport
-        # 卡拉：joined = 同生共死（DSH 停则杀探机，上下文保留下次续）；severed = 各过各的（默认 joined）。
+        # 卡拉：运输会话 joined = 同生共死（DSH 停则杀探机，上下文保留下次续）；其余会话 joined = 探机互通进度；severed = 各过各的（默认 joined）。
         khalaRelay: joined
         # 启用的探机 id。pi 内置（SDK 直调）是初始默认探机；omp 与其它探机同权（可删/停用）。
-        # 同一 CLI 可加多个（omp / omp-2 …）。设置页加删即时生效，不用重启。
+        # 一 CLI 一条目；设置页加删即时生效，不用重启。
         enabled:
           - pi
           - omp
@@ -32,42 +33,3 @@
       config:
         # 折跃 persona 的开关，默认开。
         relayPersona: true
-    - id: preset-warp-prism
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: warp-prism
-        name: 折跃棱镜
-        description: DSH 外壳：活折跃给本地 CLI 探机，干完接回继续聊。
-        order: 1
-        plugins:
-          - id: agent-instructions
-            name: '@deepseek-ai/dsh-agent-instructions'
-            config:
-              maxBytes: 8192
-          - id: time-context
-            name: '@deepseek-ai/dsh-time-context'
-          - id: tool-bash
-            name: '@deepseek-ai/dsh-tool-bash'
-            disabled: !!js process.platform === 'win32'
-          - id: tool-pwsh
-            name: '@deepseek-ai/dsh-tool-pwsh'
-            disabled: !!js process.platform !== 'win32'
-          - id: tool-fs
-            name: '@deepseek-ai/dsh-tool-fs'
-            config:
-              applyPatch: false
-          - id: tool-fs-search
-            name: '@deepseek-ai/dsh-tool-fs-search'
-            config:
-              sampleOverCapGlobResults: false
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-          - id: skill-filesystem
-            name: '@deepseek-ai/dsh-skill-filesystem'
-            config:
-              includeDefaultRoots: false
-              customSkillDirs: !!js "(() => { try { const path = process.getBuiltinModule('node:path'); const mod = process.getBuiltinModule('node:module'); return [path.join(path.dirname(mod.createRequire(baseUrl).resolve('dsh-warp-prism/package.json')), 'agents.d', 'skills')]; } catch { return []; } })()"
-          - id: tool-skill
-            name: '@deepseek-ai/dsh-tool-skill'
-            config:
-              catalogDescriptionMaxLength: 120

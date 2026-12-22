@@ -2,7 +2,7 @@
   "bugs": {
     "url": "https://github.com/kamasylvia/dsh-warp-prism/issues"
   },
-  "description": "大肥鱼不再亲征——它升起折跃棱镜把整支部队折跃到战场，探机在前线闷头干，执政官只负责养膘。折跃/塔台双模式，已实测 omp。",
+  "description": "把活折跃给本地 CLI 探机：任何会话默认相位，运输是会话级开关（锁工具 + 独立模型/思考强度），不带独立 preset。已实测 pi/omp。",
   "dsh": {
     "manifestVersion": 1,
     "bundle": {
@@ -75,7 +75,7 @@
     "test": "node --test test/*.test.js"
   },
   "type": "module",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "dependencies": {
     "@earendil-works/pi-coding-agent": "^1.8.0",
     "@modelcontextprotocol/sdk": "^1.30.0",

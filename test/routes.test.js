@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { installRoutesDual, refreshWorkers, resolveDefaultProbe, snapshot } from '../lib/index.js';
+import { readTransportSessions } from '../lib/store.js';
 
 const logger = { info() {}, warn() {}, error() {} };
 
@@ -78,10 +79,10 @@ describe('installRoutesDual', () => {
     };
     const ok = installRoutesDual(rawCtx, state, logger, dir);
     assert.equal(ok, true);
-    assert.equal(captured.length, 9);
+    assert.equal(captured.length, 11);
     assert.deepEqual(
       [...new Set(captured.map((r) => r.path))].sort(),
-      ['/api/warp-prism/config', '/api/warp-prism/gc', '/api/warp-prism/probe/remove', '/api/warp-prism/probe/rename', '/api/warp-prism/probes', '/api/warp-prism/review-session', '/api/warp-prism/scan', '/api/warp-prism/state', '/api/warp-prism/test'],
+      ['/api/warp-prism/config', '/api/warp-prism/gc', '/api/warp-prism/models', '/api/warp-prism/probe/remove', '/api/warp-prism/probe/rename', '/api/warp-prism/probes', '/api/warp-prism/review-session', '/api/warp-prism/scan', '/api/warp-prism/state', '/api/warp-prism/test', '/api/warp-prism/transport'],
     );
     const status = JSON.parse(readFileSync(join(dir, 'routes-status.json'), 'utf8'));
     assert.ok(status.some((s) => s.via === 'raw' && /without inject/.test(s.error ?? '')));
@@ -100,7 +101,7 @@ describe('installRoutesDual', () => {
     const ok = installRoutesDual(rawCtx, state, logger, dir);
     assert.equal(ok, true);
     assert.equal(injected, false);
-    assert.equal(captured.length, 9);
+    assert.equal(captured.length, 11);
   });
 
   it('两路皆无 → false + 落盘 miss（不抛）', () => {
@@ -582,5 +583,68 @@ describe('一 CLI 一条目', () => {
     const payload = JSON.parse(await (await scan.fetch(jsonRequest('GET'))).text());
     assert.ok(!payload.available.some((c) => c.command === 'omp' || c.command === 'kilo'),
       '已添加的 CLI 不应出现在候选里');
+  });
+});
+
+describe('会话级运输路由', () => {
+  const action = { 'x-dsh-warp-prism-action': '1', 'content-type': 'application/json' };
+  const body = async (resp) => JSON.parse(await resp.text());
+  function setup() {
+    const dir = mkdtempSync(join(tmpdir(), 'warp-transport-'));
+    const captured = [];
+    const state = fakeState(dir);
+    installRoutesDual({ connection: fakeConnection(captured) }, state, logger, dir);
+    return {
+      dir,
+      state,
+      post: captured.find((r) => r.path === '/api/warp-prism/transport').fetch,
+      get: captured.find((r) => r.path === '/api/warp-prism/state').fetch,
+      models: captured.find((r) => r.path === '/api/warp-prism/models').fetch,
+    };
+  }
+
+  it('缺 sessionId / 没开启就改模型 → 400 且不写盘', async () => {
+    const { dir, post } = setup();
+    assert.equal((await post(jsonRequest('POST', { on: true }, action))).status, 400);
+    assert.equal((await post(jsonRequest('POST', { sessionId: 's1', provider: 'p', model: 'm' }, action))).status, 400);
+    assert.equal((await post(jsonRequest('POST', { sessionId: 's1', on: true, provider: 1 }, action))).status, 400);
+    assert.deepEqual(readTransportSessions(dir), {});
+  });
+
+  it('开启时拷贝设置页缺省；开启后可只改模型/思考强度；关闭留 on:false 给 prompt 层恢复后清理', async () => {
+    const { dir, state, post, get } = setup();
+    state.config.transport = { provider: 'p', model: 'm', effort: 'low' };
+    let payload = await body(await post(jsonRequest('POST', { sessionId: 's1', on: true }, action)));
+    assert.equal(payload.transport, true);
+    assert.deepEqual(payload.transportChoice, { provider: 'p', model: 'm', effort: 'low' });
+    // 测试里没有 DSH（prompt 层未挂）：如实回报 live:false，记录照常落盘。
+    assert.equal(payload.applied.live, false);
+    payload = await body(await post(jsonRequest('POST', { sessionId: 's1', effort: 'high' }, action)));
+    assert.deepEqual(payload.transportChoice, { provider: 'p', model: 'm', effort: 'high' });
+    const view = await body(await get(jsonRequest('GET', undefined, {}, 'http://localhost/api/warp-prism/state?session=s1')));
+    assert.equal(view.transport, true);
+    payload = await body(await post(jsonRequest('POST', { sessionId: 's1', on: false }, action)));
+    assert.equal(payload.transport, false);
+    assert.equal(readTransportSessions(dir)['session:s1'].on, false);
+    assert.equal(readTransportSessions(dir)['session:s1'].effort, 'high', '恢复 previous 要用的记录不被提前清掉');
+    // 没开过的会话再关：幂等，不建记录。
+    payload = await body(await post(jsonRequest('POST', { sessionId: 's2', on: false }, action)));
+    assert.equal(payload.transport, false);
+    assert.equal(readTransportSessions(dir)['session:s2'], undefined);
+  });
+
+  it('模型目录来自 ctx.llm；llm 不可用时不假装有空目录', async () => {
+    const { state, models } = setup();
+    assert.equal((await models(jsonRequest('GET'))).status, 500);
+    state.llm = {
+      listProviders: () => [{ id: 'p', name: 'P' }],
+      listModels: async () => [{ id: 'm', name: 'M' }],
+      resolveModelInfo: async () => ({ reasoning: { efforts: [{ id: 'low', name: 'Low' }], defaultEffort: 'low' } }),
+    };
+    const payload = await body(await models(jsonRequest('GET')));
+    assert.deepEqual(payload.catalog.groups, [
+      { id: 'p', name: 'P', models: [{ id: 'm', name: 'M', reasoning: { efforts: [{ id: 'low', name: 'Low' }], defaultEffort: 'low' } }] },
+    ]);
+    assert.deepEqual(payload.catalog.failures, []);
   });
 });
