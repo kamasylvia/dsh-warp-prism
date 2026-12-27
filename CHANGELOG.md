@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.4
+
+- 适配 DSH 0.4.0-rc.1（最新发布版）：`engines.dsh` 由 `^0.3.0-rc.2` 改为 `^0.4.0-rc.1`，`dsh.compatibility.dshReleases` 同步标 `0.4.0-rc.1`。不再接受 0.3.x（旧版 DSH 会以 `incompatible-version` 拒载）。
+- 按 `@deepseek-ai/*@0.4.0-rc.1` 的 npm 包源码与 `docs/upgrade-guide`（v0.3.0-rc.2 … v0.4.0-alpha.3）逐面核对：
+  - `subagents.registerProvider` / `provider.start() → SubagentRun`（`{id, result, dispose}`）仍成立；`SubagentCapabilities` 改为 `{agentOptions, agentPreset, depthLimit}`（`continuable` 移到 provider 顶层、`fork` 已无），`NO_START_CAPABILITIES` 跟着改形状：补 `agentPreset: false`、去掉 `continuable`/`fork`。
+  - 仍在：`tools.register`（`output.schema` + `render` 必填，本插件早已带 `schema: {type:'string'}`）、`agent.ctx.tools.restrict({allow})`、`systemPrompt.section/getSectionOrder`、`agent.model.current()/select()`、`agent.steer()`、`connection.fetch.register(route)`、`ctx.llm.listProviders/listModels/resolveModelInfo`、`ctx.agents.get()`、`ctx.locale.register`、preset 行 `@deepseek-ai/dsh-agent-preset`（`{id,name,description,order,plugins}`）、客户端 slots `settings.section` / `sidebarRightTabs` / `sidebar.right.pane.tab` / `conversation.session.header.utilities` / `sidebarRight`。
+  - 事件 `agent/created`、`agent/pre-step`、`agent/turn-stopping`、`session/event`、`tools/change` 仍在；`ctx.on(..., {prepend:true})` 已是新写法；`@deepseek-ai/dsh-llm/types` 声明迁移只影响 TypeScript 检查，运行时不变。
+  - 指南中不适用于本插件（未触碰）：`outputSchema` 移除、`parentAgentOptionsForDelegation`、`agentCarrier`、`agentLoop.create`、timer 服务键、`agent-tool-presentation` 注册表、`agent/request-error`。
+- 冒烟（临时 `DSH_HOME`，npm 上的 0.4.0-rc.1 运行时 `dsh --profile headless`）：`--dump-config` 里 `warp-prism` / `warp-prism-prompt` / `preset-warp-prism` 三行入树；启动后插件种子化状态目录；真实会话经 `agent/created` 写入 `transport-sessions.json`（phasing 与 transport 两种缺省都过）；transport 模式 `restrict` 与 `model.current()` 路径无告警；仅因占位 key 401 结束。客户端 UI 未在浏览器实测（headless 无 web 层）。
+- `npm test` 181 pass。
+
 ## 0.11.2
 
 - 修 0.10.0 的破坏性遗留：删掉 `preset-warp-prism` 声明后，0.10 前创建的会话冷恢复时按记录的 preset id `warp-prism` 重新绑定，registry 抛 `agent-preset/not-found`，旧会话打不开。恢复同 id 同工具行的兼容声明（名称「折跃棱镜（兼容旧会话）」，order 9），它只是普通 preset——无特殊行为，人格仍由三态逻辑按会话注入；新会话建议选原生 preset。
