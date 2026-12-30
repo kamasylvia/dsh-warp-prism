@@ -43,7 +43,7 @@ DSH 只当折跃门，活全折跃给本地 CLI 探机（Probe：你的机械哨
 
 ## 安装
 
-1. 需要 DSH `^0.4.0-rc.1`（旧版 DSH 会在启动时以 `incompatible-version` 拒绝加载）。在桌面端 profile `package.json` 加依赖并启用 bundle：
+1. 需要 DSH `^0.3.0-rc.2 || ^0.4.0-rc.1`（覆盖 0.3.0-rc.2–0.3.x 与 0.4.0-rc.1–0.4.x，含 0.4.1-alpha.1；0.4.0-alpha.* 与 0.5.x 不在声明范围，不满足时宿主会以 `incompatible-version` 拒绝加载）。在桌面端 profile `package.json` 加依赖并启用 bundle：
    ```json
    "dependencies": { "dsh-warp-prism": "link:/path/to/dsh-warp-prism" }
    ```

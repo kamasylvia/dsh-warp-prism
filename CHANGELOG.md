@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.5
+
+- 新增探机专属 CUA 自动审批接缝：`lib/cua-probe.js` 登记 `warp-prism-probe` 来源会话，`tools/pre-execute` 只对已登记会话的 `cua_run_code` 自动放行并写审计 `cua-autoapprove.jsonl`；配置 `cuaAutoApproveProbes` 默认关闭，主会话人工审批不变。附只读 TCC 检查脚本 `scripts/cua-tcc-check.sh`。外部探机经 MCP 的 CUA 不经宿主接缝，真实探机授权仍受宿主 bridge `APP_APPROVAL_UNAVAILABLE` 阻断。
+- 扩展 DSH 兼容声明：`engines.dsh` 由 `^0.4.0-rc.1` 改为 `^0.3.0-rc.2 || ^0.4.0-rc.1`，同时覆盖 0.3.x 与 0.4.x（含 0.4.1-alpha.1）；`dsh.compatibility.dshReleases` 补齐 0.3.0-rc.2–0.3.0-rc.5、0.4.0-rc.1、0.4.0-rc.2、0.4.1-alpha.1，`package-lock.json` 与 README 同批同步。`NO_START_CAPABILITIES` 保留 `outputSchema: false` 以兼容 0.3.x；0.4 忽略该字段。范围依据：代码用到的 `subagents.registerProvider`、`tools/pre-execute`、`tools.restrict`、`connection.fetch.register`、`agent.model.select`、`llm.*` 与客户端 slots 在 0.4.0-rc.2 / 0.4.1-alpha.1 仍在；临时 `DSH_HOME` 用 0.4.0-rc.2 与 0.4.1-alpha.1 实测插件 apply、状态目录种子化与设置页路由安装通过。0.4.1-alpha.1 的 preset 需显式 `tool-cua` 行才有原生 Computer Use；未实测客户端 UI 与完整会话模型调用。
+- `npm test` 189 pass。
+
 ## 0.11.4
 
 - 适配 DSH 0.4.0-rc.1（最新发布版）：`engines.dsh` 由 `^0.3.0-rc.2` 改为 `^0.4.0-rc.1`，`dsh.compatibility.dshReleases` 同步标 `0.4.0-rc.1`。不再接受 0.3.x（旧版 DSH 会以 `incompatible-version` 拒载）。
